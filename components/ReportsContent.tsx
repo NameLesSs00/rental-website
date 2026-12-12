@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useDownloadReport, useReportPreview, useCancelledBookingsPreview } from "@/lib/hooks/useReports";
+import SettlementsReportSection from "@/components/admin/SettlementsReportSection";
 import { formatUsd } from "@/lib/utils/currency";
 import { formatBookingSource } from "@/lib/types/booking";
 import type { FormEvent } from "react";
@@ -60,6 +61,7 @@ function money(value: number) {
 }
 
 export default function ReportsContent() {
+  const [sectionTab, setSectionTab] = useState<"bookings" | "settlements">("bookings");
   const today = useMemo(() => getTodayDate(), []);
   const [reportType, setReportType] = useState<ReportType>("arrival");
   const [format, setFormat] = useState<ReportFormat>("excel");
@@ -166,9 +168,39 @@ export default function ReportsContent() {
           Reports
         </h1>
         <p className="mt-1 max-w-2xl text-[14px] leading-6 text-[#667c74]">
-          Preview arrival, departure, and in-house booking reports, then download files when needed.
+          Preview booking and settlement reports, then download Excel or PDF files when needed.
         </p>
       </header>
+
+      <div className="mb-5 inline-flex rounded-xl border border-[#dfe8e4] bg-white p-1 text-[13px]">
+        <button
+          type="button"
+          onClick={() => setSectionTab("bookings")}
+          className={`h-8 rounded-lg px-4 font-medium transition ${
+            sectionTab === "bookings"
+              ? "bg-[#2e6f57] text-white shadow-sm"
+              : "text-[#667c74] hover:text-[#183c2f]"
+          }`}
+        >
+          Booking Reports
+        </button>
+        <button
+          type="button"
+          onClick={() => setSectionTab("settlements")}
+          className={`h-8 rounded-lg px-4 font-medium transition ${
+            sectionTab === "settlements"
+              ? "bg-[#2e6f57] text-white shadow-sm"
+              : "text-[#667c74] hover:text-[#183c2f]"
+          }`}
+        >
+          Settlements Report
+        </button>
+      </div>
+
+      {sectionTab === "settlements" ? (
+        <SettlementsReportSection />
+      ) : (
+        <>
 
       <form
         onSubmit={handlePreview}
@@ -404,6 +436,8 @@ export default function ReportsContent() {
         )}
       </section>
     )}
+        </>
+      )}
     </div>
   );
 }

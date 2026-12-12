@@ -5,39 +5,65 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useProfile, useLogout } from "@/lib/hooks/useAuth";
 
-const mainNavItems = [
-  { label: "Dashboard", href: "/admin/dashboard", icon: "dashboard" },
-  { label: "Bookings", href: "/admin/bookings", icon: "clipboard" },
-  { label: "In-House", href: "/admin/reservations", icon: "calendar" },
-  { label: "Reservations", href: "/admin/in-house", icon: "bed" },
-  { label: "Reports", href: "/admin/reports", icon: "report" },
-  { label: "Reviews", href: "/admin/reviews", icon: "star" },
-  { label: "Currencies", href: "/admin/currencies", icon: "currency" },
-  // ========================================
-  // TEMPORARILY HIDDEN: Transfer Admin Links
-  // ========================================
-  // To re-enable: Uncomment the three lines below AND remove the middleware blocking rules in proxy.ts
-  // { label: "Transfer Bookings", href: "/admin/transfer-bookings", icon: "route" },
-  // { label: "Journey Locations", href: "/admin/locations", icon: "map-pin" },
-  // { label: "Transfer Journeys", href: "/admin/journeys", icon: "route" },
-  // ========================================
-  { label: "Properties Views", href: "/admin/properties-locations", icon: "globe" },
-  { label: "Rent Properties", href: "/admin/properties", icon: "home" },
-  // ========================================
-  // TEMPORARILY HIDDEN: Buy Properties Admin Links
-  // ========================================
-  // To re-enable: Uncomment the three lines below AND remove the middleware blocking rules in middleware.ts
-  // { label: "Buy Properties", href: "/admin/property-buyings", icon: "building" },
-  // { label: "Buy Categories", href: "/admin/property-buying-categories", icon: "tag" },
-  // { label: "Buy Items", href: "/admin/property-buying-items", icon: "list" },
-  // ========================================
-  { label: "Info Area", href: "/admin/landmarks", icon: "map-pin" },
-  { label: "Rent Includes Categories", href: "/admin/property-categories", icon: "tag" },
-  { label: "Rent Includes Items", href: "/admin/property-items", icon: "list" },
-  { label: "Admins", href: "/admin/admins", icon: "users" },
-  { label: "Messages", href: "/admin/messages", icon: "mail" },
-  { label: "Blog", href: "/admin/blog", icon: "book" },
-  { label: "FAQ", href: "/admin/faq", icon: "help" },
+type NavItem = { label: string; href: string; icon: string };
+
+const navSections: Array<{ title: string; items: NavItem[] }> = [
+  {
+    title: "Operations",
+    items: [
+      { label: "Dashboard", href: "/admin/dashboard", icon: "dashboard" },
+      { label: "Bookings", href: "/admin/bookings", icon: "clipboard" },
+      { label: "In-House", href: "/admin/reservations", icon: "calendar" },
+      { label: "Reservations", href: "/admin/in-house", icon: "bed" },
+    ],
+  },
+  {
+    title: "Finance & Ownership",
+    items: [
+      { label: "Owners", href: "/admin/owners", icon: "users" },
+      { label: "Expenses", href: "/admin/expenses", icon: "card" },
+      { label: "Expense Services", href: "/admin/expense-services", icon: "tag" },
+      { label: "Settlements", href: "/admin/settlements", icon: "currency" },
+      { label: "Reports", href: "/admin/reports", icon: "report" },
+      { label: "Currencies", href: "/admin/currencies", icon: "currency" },
+    ],
+  },
+  {
+    title: "Properties & Content",
+    items: [
+      // ========================================
+      // TEMPORARILY HIDDEN: Transfer Admin Links
+      // ========================================
+      // To re-enable: Uncomment the three lines below AND remove the middleware blocking rules in proxy.ts
+      // { label: "Transfer Bookings", href: "/admin/transfer-bookings", icon: "route" },
+      // { label: "Journey Locations", href: "/admin/locations", icon: "map-pin" },
+      // { label: "Transfer Journeys", href: "/admin/journeys", icon: "route" },
+      // ========================================
+      { label: "Properties Views", href: "/admin/properties-locations", icon: "globe" },
+      { label: "Rent Properties", href: "/admin/properties", icon: "home" },
+      // ========================================
+      // TEMPORARILY HIDDEN: Buy Properties Admin Links
+      // ========================================
+      // To re-enable: Uncomment the three lines below AND remove the middleware blocking rules in middleware.ts
+      // { label: "Buy Properties", href: "/admin/property-buyings", icon: "building" },
+      // { label: "Buy Categories", href: "/admin/property-buying-categories", icon: "tag" },
+      // { label: "Buy Items", href: "/admin/property-buying-items", icon: "list" },
+      // ========================================
+      { label: "Info Area", href: "/admin/landmarks", icon: "map-pin" },
+      { label: "Rent Includes Categories", href: "/admin/property-categories", icon: "tag" },
+      { label: "Rent Includes Items", href: "/admin/property-items", icon: "list" },
+      { label: "Blog", href: "/admin/blog", icon: "book" },
+      { label: "FAQ", href: "/admin/faq", icon: "help" },
+    ],
+  },
+  {
+    title: "Administration",
+    items: [
+      { label: "Reviews", href: "/admin/reviews", icon: "star" },
+      { label: "Admins", href: "/admin/admins", icon: "users" },
+      { label: "Messages", href: "/admin/messages", icon: "mail" },
+    ],
+  },
 ];
 
 export default function AdminSidebar({ onNavigate }: { onNavigate?: () => void }) {
@@ -69,8 +95,15 @@ export default function AdminSidebar({ onNavigate }: { onNavigate?: () => void }
         />
       </Link>
 
-      <nav className="mt-6 flex flex-1 flex-col overflow-y-auto">
-        <NavGroup items={mainNavItems} onNavigate={onNavigate} />
+      <nav className="mt-6 flex flex-1 flex-col gap-5 overflow-y-auto pb-4">
+        {navSections.map((section) => (
+          <div key={section.title}>
+            <p className="mb-2 px-4 text-[10px] font-semibold uppercase tracking-[0.18em] text-white/45">
+              {section.title}
+            </p>
+            <NavGroup items={section.items} onNavigate={onNavigate} />
+          </div>
+        ))}
       </nav>
 
       <div className="border-t border-white/10 pt-4">
@@ -112,7 +145,7 @@ function NavGroup({
   onNavigate,
   className = "",
 }: {
-  items: typeof mainNavItems;
+  items: NavItem[];
   onNavigate?: () => void;
   className?: string;
 }) {
