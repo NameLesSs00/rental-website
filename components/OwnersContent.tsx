@@ -38,6 +38,7 @@ function OwnerFormPanel({
   const [phone, setPhone] = useState("");
   const [age, setAge] = useState<string>("");
   const [email, setEmail] = useState("");
+  const [isOwnerWebsite, setIsOwnerWebsite] = useState(false);
   const [address, setAddress] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -48,6 +49,7 @@ function OwnerFormPanel({
     setPhone(owner?.phone ?? "");
     setAge(owner?.age ? String(owner.age) : "");
     setEmail(owner?.email ?? "");
+    setIsOwnerWebsite(owner?.isOwnerWebsite ?? false);
     setAddress(owner?.address ?? "");
   }, [isOpen, owner]);
 
@@ -73,6 +75,7 @@ function OwnerFormPanel({
       phone: phone.trim(),
       age: parsedAge,
       email: email.trim(),
+      isOwnerWebsite,
       address: address.trim(),
     };
 
@@ -232,6 +235,27 @@ function OwnerFormPanel({
                 className="w-full rounded-xl border border-[#dfe8e4] bg-white p-3.5 text-[14px] text-[#183c2f] outline-none transition placeholder:text-[#aab4b0] focus:border-[#2e6f57] focus:ring-2 focus:ring-[#2e6f57]/10"
               />
             </div>
+
+            <label
+              htmlFor="owner-is-owner-website"
+              className="flex items-center justify-between gap-4 rounded-xl border border-[#dfe8e4] bg-[#f8faf9] px-4 py-3"
+            >
+              <span>
+                <span className="block text-[13px] font-medium text-[#183c2f]">
+                  Website Owner
+                </span>
+                <span className="mt-0.5 block text-[12px] text-[#667c74]">
+                  Mark this owner as associated with the website.
+                </span>
+              </span>
+              <input
+                id="owner-is-owner-website"
+                type="checkbox"
+                checked={isOwnerWebsite}
+                onChange={(e) => setIsOwnerWebsite(e.target.checked)}
+                className="size-4 accent-[#2e6f57]"
+              />
+            </label>
           </div>
 
           <div className="mt-6 flex items-center justify-end gap-3 border-t border-[#dfe8e4] pt-4">
@@ -1039,7 +1063,7 @@ export default function OwnersContent() {
         ) : (
           <>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[780px] text-left">
+              <table className="w-full min-w-[860px] text-left">
                 <thead className="border-b border-[#dfe8e4] bg-[#f8faf9] text-[12px] font-semibold uppercase tracking-wider text-[#667c74]">
                   <tr>
                     <th className="px-6 py-3.5">ID</th>
@@ -1047,6 +1071,7 @@ export default function OwnersContent() {
                     <th className="px-6 py-3.5">Phone</th>
                     <th className="px-6 py-3.5">Email</th>
                     <th className="px-6 py-3.5">Age</th>
+                    <th className="px-6 py-3.5">Website Owner</th>
                     <th className="px-6 py-3.5">Address</th>
                     <th className="px-6 py-3.5 text-right">Actions</th>
                   </tr>
@@ -1068,6 +1093,17 @@ export default function OwnersContent() {
                       </td>
                       <td className="px-6 py-4 text-[13px] text-[#40544c]">
                         {item.age || "—"}
+                      </td>
+                      <td className="px-6 py-4 text-[13px] text-[#40544c]">
+                        <span
+                          className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                            item.isOwnerWebsite
+                              ? "bg-[#eaf4ef] text-[#2e6f57]"
+                              : "bg-[#f1f3f2] text-[#667c74]"
+                          }`}
+                        >
+                          {item.isOwnerWebsite ? "Yes" : "No"}
+                        </span>
                       </td>
                       <td className="max-w-[200px] truncate px-6 py-4 text-[13px] text-[#667c74]">
                         {item.address || "—"}

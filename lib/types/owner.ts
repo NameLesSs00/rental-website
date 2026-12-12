@@ -6,6 +6,7 @@ export interface OwnerItem {
   phone: string;
   age: number;
   email: string;
+  isOwnerWebsite: boolean;
   address: string;
   isDeleted: boolean;
   createdAt: string;
@@ -26,6 +27,7 @@ export interface CreateOwnerRequest {
   phone: string;
   age: number;
   email: string;
+  isOwnerWebsite?: boolean;
   address: string;
 }
 

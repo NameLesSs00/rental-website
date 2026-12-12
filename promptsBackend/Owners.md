@@ -32,6 +32,7 @@ Schema
   "phone": "string",
   "age": 0,
   "email": "string",
+  "isOwnerWebsite": true,
   "address": "string"
 }
 Responses
@@ -51,6 +52,7 @@ Schema
   "phone": "string",
   "age": 0,
   "email": "string",
+  "isOwnerWebsite": true,
   "address": "string",
   "isDeleted": true,
   "createdAt": "2026-12-10T13:44:06.560Z",
@@ -155,6 +157,7 @@ Download
         "phone": "+201010101010",
         "age": 20,
         "email": "sayed@gmail.com",
+        "isOwnerWebsite": false,
         "address": "string",
         "isDeleted": false,
         "createdAt": "2024-01-01T00:00:00",
@@ -227,6 +230,7 @@ Schema
   "phone": "string",
   "age": 0,
   "email": "string",
+  "isOwnerWebsite": true,
   "address": "string",
   "isDeleted": true,
   "createdAt": "2026-12-10T13:44:06.570Z",
@@ -288,6 +292,7 @@ Schema
   "phone": "string",
   "age": 0,
   "email": "string",
+  "isOwnerWebsite": true,
   "address": "string"
 }
 Responses
@@ -307,6 +312,7 @@ Schema
   "phone": "string",
   "age": 0,
   "email": "string",
+  "isOwnerWebsite": true,
   "address": "string",
   "isDeleted": true,
   "createdAt": "2026-12-10T13:44:06.575Z",
