@@ -236,26 +236,37 @@ function OwnerFormPanel({
               />
             </div>
 
-            <label
-              htmlFor="owner-is-owner-website"
-              className="flex items-center justify-between gap-4 rounded-xl border border-[#dfe8e4] bg-[#f8faf9] px-4 py-3"
+            <div
+              className="flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-[#dfe8e4] bg-[#f8faf9] px-4 py-3"
             >
               <span>
                 <span className="block text-[13px] font-medium text-[#183c2f]">
-                  Website Owner
+                  Website owner status
                 </span>
                 <span className="mt-0.5 block text-[12px] text-[#667c74]">
-                  Mark this owner as associated with the website.
+                  {isOwnerWebsite
+                    ? "This owner is currently marked as a website owner."
+                    : "This owner is currently not marked as a website owner."}
                 </span>
               </span>
-              <input
+              <button
                 id="owner-is-owner-website"
-                type="checkbox"
-                checked={isOwnerWebsite}
-                onChange={(e) => setIsOwnerWebsite(e.target.checked)}
-                className="size-4 accent-[#2e6f57]"
-              />
-            </label>
+                type="button"
+                role="switch"
+                aria-checked={isOwnerWebsite}
+                aria-label="Website owner status"
+                onClick={() => setIsOwnerWebsite((value) => !value)}
+                className={`relative h-6 w-11 shrink-0 rounded-full transition ${
+                  isOwnerWebsite ? "bg-[#2e6f57]" : "bg-[#b8c4bf]"
+                }`}
+              >
+                <span
+                  className={`absolute top-1 size-4 rounded-full bg-white shadow transition ${
+                    isOwnerWebsite ? "left-6" : "left-1"
+                  }`}
+                />
+              </button>
+            </div>
           </div>
 
           <div className="mt-6 flex items-center justify-end gap-3 border-t border-[#dfe8e4] pt-4">
@@ -883,6 +894,7 @@ export default function OwnersContent() {
 
   const { data, isLoading, isError, isFetching, refetch } = useOwners(query);
   const deleteMutation = useDeleteOwner();
+  const updateMutation = useUpdateOwner();
 
   function applySearch() {
     setQuery((prev) => ({
@@ -904,6 +916,22 @@ export default function OwnersContent() {
   function openCreatePanel() {
     setEditingOwner(null);
     setIsFormOpen(true);
+  }
+
+  function toggleWebsiteOwner(owner: OwnerItem) {
+    if (updateMutation.isPending) return;
+
+    updateMutation.mutate({
+      id: owner.id,
+      payload: {
+        name: owner.name,
+        phone: owner.phone,
+        age: owner.age,
+        email: owner.email,
+        address: owner.address,
+        isOwnerWebsite: !owner.isOwnerWebsite,
+      },
+    });
   }
 
   function openEditPanel(owner: OwnerItem) {
@@ -1095,15 +1123,42 @@ export default function OwnersContent() {
                         {item.age || "—"}
                       </td>
                       <td className="px-6 py-4 text-[13px] text-[#40544c]">
-                        <span
-                          className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={item.isOwnerWebsite}
+                          aria-label={`Set ${item.name} ${
                             item.isOwnerWebsite
-                              ? "bg-[#eaf4ef] text-[#2e6f57]"
-                              : "bg-[#f1f3f2] text-[#667c74]"
+                              ? "as not a website owner"
+                              : "as a website owner"
                           }`}
+                          disabled={updateMutation.isPending}
+                          onClick={() => toggleWebsiteOwner(item)}
+                          className="inline-flex items-center gap-2 disabled:cursor-not-allowed disabled:opacity-50"
                         >
-                          {item.isOwnerWebsite ? "Yes" : "No"}
-                        </span>
+                          <span
+                            className={`relative h-5 w-9 rounded-full transition ${
+                              item.isOwnerWebsite
+                                ? "bg-[#2e6f57]"
+                                : "bg-[#b8c4bf]"
+                            }`}
+                          >
+                            <span
+                              className={`absolute top-0.5 size-4 rounded-full bg-white shadow transition ${
+                                item.isOwnerWebsite ? "left-[18px]" : "left-0.5"
+                              }`}
+                            />
+                          </span>
+                          <span
+                            className={`text-[11px] font-semibold ${
+                              item.isOwnerWebsite
+                                ? "text-[#2e6f57]"
+                                : "text-[#667c74]"
+                            }`}
+                          >
+                            {item.isOwnerWebsite ? "Yes" : "No"}
+                          </span>
+                        </button>
                       </td>
                       <td className="max-w-[200px] truncate px-6 py-4 text-[13px] text-[#667c74]">
                         {item.address || "—"}
