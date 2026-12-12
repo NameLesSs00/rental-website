@@ -27,7 +27,6 @@ export interface CreateOwnerRequest {
   phone: string;
   age: number;
   email: string;
-  isOwnerWebsite: boolean;
   address: string;
 }
 

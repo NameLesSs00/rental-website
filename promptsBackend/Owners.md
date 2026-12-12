@@ -32,7 +32,6 @@ Schema
   "phone": "string",
   "age": 0,
   "email": "string",
-  "isOwnerWebsite": true,
   "address": "string"
 }
 Responses
@@ -292,7 +291,6 @@ Schema
   "phone": "string",
   "age": 0,
   "email": "string",
-  "isOwnerWebsite": true,
   "address": "string"
 }
 Responses
