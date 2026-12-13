@@ -146,6 +146,7 @@ export interface AdminPropertiesQueryParams {
   isDeleted?: boolean | string;
   pageNumber?: number;
   pageSize?: number;
+  fetchAllPages?: boolean;
 }
 
 export function useSearchProperties(params: { SearchTerm: string; PageNumber?: number; PageSize?: number }) {
@@ -171,6 +172,7 @@ export function useAdminProperties(params: AdminPropertiesQueryParams = {}) {
       const pageSize = params.pageSize || 10;
       const searchTerm = params.searchTerm?.trim();
       const isDeleted = params.isDeleted === true || params.isDeleted === "true";
+      const fetchAllPages = params.fetchAllPages === true;
       const hasFilters = Boolean(
         searchTerm ||
         params.propertyType ||
@@ -184,7 +186,37 @@ export function useAdminProperties(params: AdminPropertiesQueryParams = {}) {
           "/api/properties",
           { params: { pageNumber, pageSize, IsDeleted: isDeleted } }
         );
-        return data.data;
+        const firstPage = data.data;
+        if (!fetchAllPages || !firstPage) return firstPage;
+
+        let allItems = [...(firstPage.items ?? [])];
+        const totalBackendPages = firstPage.totalPages ?? 1;
+        if (totalBackendPages > 1) {
+          const extraPages = await Promise.all(
+            Array.from({ length: totalBackendPages - 1 }, (_, i) => i + 2).map((p) =>
+              axiosInstance.get<PropertyApiResponse<PaginatedResponse<PropertyListItem>>>(
+                "/api/properties",
+                { params: { pageNumber: p, pageSize, IsDeleted: isDeleted } }
+              )
+            )
+          );
+          for (const res of extraPages) {
+            if (res.data?.data?.items) {
+              allItems = allItems.concat(res.data.data.items);
+            }
+          }
+        }
+
+        return {
+          ...firstPage,
+          items: allItems,
+          pageNumber: 1,
+          pageSize: allItems.length,
+          totalCount: allItems.length,
+          totalPages: 1,
+          hasPreviousPage: false,
+          hasNextPage: false,
+        };
       }
 
       // Fetch properties list to perform local filtering without N+1 requests

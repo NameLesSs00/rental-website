@@ -11,10 +11,14 @@ export default function ReplacePropertyOwnerModal({
   property,
   isOpen,
   onClose,
+  currentOwnerId,
+  currentOwnerName,
 }: {
   property: { id: string; name: string } | null;
   isOpen: boolean;
   onClose: () => void;
+  currentOwnerId?: number | null;
+  currentOwnerName?: string | null;
 }) {
   const [search, setSearch] = useState("");
   const [selectedOwnerId, setSelectedOwnerId] = useState<number | null>(null);
@@ -22,7 +26,7 @@ export default function ReplacePropertyOwnerModal({
 
   const ownersQuery = useOwners({
     pageNumber: 1,
-    pageSize: 50,
+    pageSize: 100,
     search: search.trim() || undefined,
     isDeleted: false,
   });
@@ -38,11 +42,20 @@ export default function ReplacePropertyOwnerModal({
 
   if (!isOpen || !property) return null;
 
-  const owners = ownersQuery.data?.items ?? [];
+  const owners = (ownersQuery.data?.items ?? []).filter(
+    (owner) => owner.id !== currentOwnerId
+  );
+  const selectedOwner = owners.find((owner) => owner.id === selectedOwnerId);
 
   function handleConfirm() {
     if (!property || selectedOwnerId === null || replaceMutation.isPending) return;
     setFormError(null);
+
+    const selectedOwner = owners.find((owner) => owner.id === selectedOwnerId);
+    if (!selectedOwner) {
+      setFormError("The selected owner is no longer available.");
+      return;
+    }
 
     replaceMutation.mutate(
       {
@@ -106,6 +119,29 @@ export default function ReplacePropertyOwnerModal({
           {formError && (
             <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-[13px] font-medium text-red-700">
               {formError}
+            </div>
+          )}
+
+          {currentOwnerName && (
+            <div className="rounded-xl border border-[#dfe8e4] bg-[#f8faf9] px-4 py-3">
+              <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-[#8a9a94]">
+                Current Owner
+              </p>
+              <p className="mt-1 text-[13px] font-semibold text-[#183c2f]">
+                {currentOwnerName}
+              </p>
+            </div>
+          )}
+
+          {selectedOwner && (
+            <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
+              <p className="text-[12px] font-semibold text-amber-900">
+                Transfer confirmation
+              </p>
+              <p className="mt-1 text-[12px] leading-5 text-amber-800">
+                Replace {currentOwnerName || "the current owner"} with {selectedOwner.name} for{" "}
+                {property.name}. This changes property ownership immediately.
+              </p>
             </div>
           )}
 

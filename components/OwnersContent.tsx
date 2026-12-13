@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   useOwners,
@@ -8,7 +8,6 @@ import {
   useUpdateOwner,
   useDeleteOwner,
   useOwnerProperties,
-  useAssignOwnerProperties,
   useReplacePropertyOwner,
   extractOwnerError,
 } from "@/lib/hooks/useOwner";
@@ -17,6 +16,26 @@ import { useAdminProperties } from "@/lib/hooks/useProperties";
 import type { OwnerItem, OwnersQuery } from "@/lib/types/owner";
 import ConfirmModal from "./ConfirmModal";
 import ReplacePropertyOwnerModal from "./admin/ReplacePropertyOwnerModal";
+
+function transferQueueStatusText(
+  item: { status: "queued" | "transferred" | "failed"; error?: string }
+) {
+  if (item.status === "queued") return "Queued";
+  if (item.status === "transferred") return "Transferred";
+  return item.error || "Failed";
+}
+
+function transferQueueStatusClass(status: "queued" | "transferred" | "failed") {
+  if (status === "transferred") return "text-emerald-700";
+  if (status === "failed") return "text-red-600";
+  return "text-[#667c74]";
+}
+
+function transferQueueDotClass(status: "queued" | "transferred" | "failed") {
+  if (status === "transferred") return "size-2 shrink-0 rounded-full bg-emerald-500";
+  if (status === "failed") return "size-2 shrink-0 rounded-full bg-red-500";
+  return "size-2 shrink-0 rounded-full bg-amber-400";
+}
 
 // ── Create / Edit Owner Slide-Over Panel ──────────────────────────────────────
 function OwnerFormPanel({
@@ -281,6 +300,19 @@ function OwnerPropertiesPanel({
   const [selectedPropertyIds, setSelectedPropertyIds] = useState<string[]>([]);
   const [assignError, setAssignError] = useState<string | null>(null);
   const [isTransferring, setIsTransferring] = useState(false);
+  const [transferQueue, setTransferQueue] = useState<
+    Array<{
+      id: string;
+      name: string;
+      status: "queued" | "transferred" | "failed";
+      error?: string;
+    }>
+  >([]);
+  const [transferConfirmIds, setTransferConfirmIds] = useState<string[] | null>(null);
+  const transferQueueRef = useRef<
+    Array<{ id: string; name: string; status: "queued" | "transferred" | "failed"; error?: string }>
+  >([]);
+  const transferPumpRunningRef = useRef(false);
   const [propertyToReplace, setPropertyToReplace] = useState<{
     id: string;
     name: string;
@@ -298,12 +330,12 @@ function OwnerPropertiesPanel({
 
   const availablePropertiesQuery = useAdminProperties({
     pageNumber: 1,
-    pageSize: 200,
+    pageSize: 100,
+    fetchAllPages: true,
     searchTerm: propertySearch.trim() || undefined,
     isDeleted: false,
   });
 
-  const assignMutation = useAssignOwnerProperties();
   const replaceOwnerMutation = useReplacePropertyOwner();
 
   useEffect(() => {
@@ -316,6 +348,9 @@ function OwnerPropertiesPanel({
     setAssignError(null);
     setIsTransferring(false);
     setPropertyToReplace(null);
+    setTransferQueue([]);
+    transferQueueRef.current = [];
+    setTransferConfirmIds(null);
   }, [isOpen, owner?.id]);
 
   if (!isOpen || !owner) return null;
@@ -330,7 +365,100 @@ function OwnerPropertiesPanel({
   const candidateProperties = availablePropertiesQuery.data?.items ?? [];
   const ownedIdSet = new Set(ownedItems.map((p) => p.id));
 
+  function updateTransferQueueItem(
+    propertyId: string,
+    patch: Partial<(typeof transferQueue)[number]>
+  ) {
+    const nextQueue = transferQueueRef.current.map((item) =>
+      item.id === propertyId ? { ...item, ...patch } : item
+    );
+    transferQueueRef.current = nextQueue;
+    setTransferQueue(nextQueue);
+  }
+
+  async function runTransferQueue() {
+    if (transferPumpRunningRef.current || !owner) return;
+    transferPumpRunningRef.current = true;
+    setIsTransferring(true);
+
+    while (true) {
+      const nextItem = transferQueueRef.current.find(
+        (item) => item.status === "queued"
+      );
+      if (!nextItem) break;
+
+      try {
+        await replaceOwnerMutation.mutateAsync({
+          propertyId: nextItem.id,
+          payload: { newOwnerId: owner.id },
+        });
+        updateTransferQueueItem(nextItem.id, {
+          status: "transferred",
+          error: undefined,
+        });
+        setSelectedPropertyIds((current) =>
+          current.filter((id) => id !== nextItem.id)
+        );
+      } catch (err) {
+        const message = extractOwnerError(
+          err,
+          "Failed to replace property ownership."
+        );
+        updateTransferQueueItem(nextItem.id, {
+          status: "failed",
+          error: message,
+        });
+      }
+    }
+
+    transferPumpRunningRef.current = false;
+    setIsTransferring(false);
+  }
+
+  function queuePropertyTransfers(propertyIds: string[]) {
+    if (!owner || propertyIds.length === 0) return;
+
+    const availableById = new Map(candidateProperties.map((property) => [property.id, property]));
+    const queuedIds = new Set(transferQueueRef.current.map((item) => item.id));
+    const additions = propertyIds
+      .filter((propertyId) => !ownedIdSet.has(propertyId) && !queuedIds.has(propertyId))
+      .map((propertyId) => {
+        const property = availableById.get(propertyId);
+        return {
+          id: propertyId,
+          name: property?.name || propertyId,
+          status: "queued" as const,
+        };
+      });
+
+    if (additions.length === 0) return;
+    setAssignError(null);
+    const nextQueue = [...transferQueueRef.current, ...additions];
+    transferQueueRef.current = nextQueue;
+    setTransferQueue(nextQueue);
+    void runTransferQueue();
+  }
+
+  function requestPropertyTransfers(propertyIds: string[]) {
+    const transferableIds = propertyIds.filter((id) => !ownedIdSet.has(id));
+    if (transferableIds.length === 0) return;
+    setTransferConfirmIds(transferableIds);
+  }
+
+  function retryFailedTransfers() {
+    if (isTransferring) return;
+    const nextQueue = transferQueueRef.current.map((item) =>
+      item.status === "failed"
+        ? { ...item, status: "queued" as const, error: undefined }
+        : item
+    );
+    transferQueueRef.current = nextQueue;
+    setTransferQueue(nextQueue);
+    void runTransferQueue();
+  }
+
   function togglePropertySelection(propertyId: string) {
+    if (ownedIdSet.has(propertyId)) return;
     setSelectedPropertyIds((prev) =>
       prev.includes(propertyId)
         ? prev.filter((id) => id !== propertyId)
@@ -338,61 +466,12 @@ function OwnerPropertiesPanel({
     );
   }
 
-  function handleAssign() {
-    if (
-      !owner ||
-      selectedPropertyIds.length === 0 ||
-      assignMutation.isPending ||
-      isTransferring
-    ) {
-      return;
-    }
-    setAssignError(null);
-    assignMutation.mutate(
-      {
-        ownerId: owner.id,
-        payload: { propertyIds: selectedPropertyIds },
-      },
-      {
-        onSuccess: () => {
-          setSelectedPropertyIds([]);
-        },
-        onError: (err) => {
-          setAssignError(extractOwnerError(err, "Failed to assign properties."));
-        },
-      }
-    );
-  }
-
-  async function handleTransferToOwner(propertyIds: string[]) {
-    if (!owner || propertyIds.length === 0 || isTransferring) return;
-    setAssignError(null);
-    setIsTransferring(true);
-    try {
-      for (const propertyId of propertyIds) {
-        await replaceOwnerMutation.mutateAsync({
-          propertyId,
-          payload: { newOwnerId: owner.id },
-        });
-      }
-      setSelectedPropertyIds((prev) =>
-        prev.filter((id) => !propertyIds.includes(id))
-      );
-    } catch (err) {
-      setAssignError(
-        extractOwnerError(err, "Failed to replace property ownership.")
-      );
-    } finally {
-      setIsTransferring(false);
-    }
-  }
-
   return (
     <>
       <div
         className="fixed inset-0 z-40 bg-black/40 transition-opacity"
         onClick={() => {
-          if (!assignMutation.isPending) onClose();
+          if (!isTransferring) onClose();
         }}
       />
 
@@ -421,7 +500,7 @@ function OwnerPropertiesPanel({
             </Link>
             <button
               type="button"
-              disabled={assignMutation.isPending}
+              disabled={isTransferring}
               onClick={onClose}
               className="grid size-8 place-items-center rounded-full text-[#8a9a94] transition hover:bg-[#f5f7f6] hover:text-[#183c2f]"
             >
@@ -676,24 +755,41 @@ function OwnerPropertiesPanel({
               Assign Properties
             </h3>
             <p className="mb-3 text-[12px] text-[#667c74]">
-              Select one or more properties to assign to {owner.name}.
+              Select one or more properties to assign to {owner.name}. All properties are shown by default.
             </p>
 
             {assignError && (
-              <div className="mb-3 space-y-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-[13px] font-medium text-red-700">
+              <div className="mb-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-[13px] font-medium text-red-700">
                 <p>{assignError}</p>
-                {selectedPropertyIds.length > 0 && (
-                  <button
-                    type="button"
-                    disabled={isTransferring}
-                    onClick={() => handleTransferToOwner(selectedPropertyIds)}
-                    className="inline-flex items-center rounded-lg bg-[#2e6f57] px-3 py-1.5 text-[12px] font-medium text-white transition hover:bg-[#255f49] disabled:opacity-50"
-                  >
-                    {isTransferring
-                      ? "Transferring..."
-                      : `Replace Owner & Transfer Selected to ${owner.name}`}
-                  </button>
-                )}
+              </div>
+            )}
+
+            {transferQueue.length > 0 && (
+              <div className="mb-3 overflow-hidden rounded-xl border border-[#dfe8e4]">
+                <div className="flex items-center justify-between border-b border-[#dfe8e4] bg-[#f8faf9] px-3 py-2">
+                  <p className="text-[12px] font-semibold text-[#183c2f]">Transfer Queue</p>
+                  {transferQueue.some((item) => item.status === "failed") && (
+                    <button
+                      type="button"
+                      disabled={isTransferring}
+                      onClick={retryFailedTransfers}
+                      className="text-[11px] font-semibold text-[#2e6f57] hover:underline disabled:opacity-50"
+                    >
+                      Retry failed
+                    </button>
+                  )}
+                </div>
+                <ul className="max-h-32 divide-y divide-[#f0f4f2] overflow-y-auto">
+                  {transferQueue.map((item) => (
+                    <li key={item.id} className="flex items-center gap-3 px-3 py-2 text-[12px]">
+                      <span className={transferQueueDotClass(item.status)} />
+                      <span className="min-w-0 flex-1 truncate text-[#183c2f]">{item.name}</span>
+                      <span className={transferQueueStatusClass(item.status)}>
+                        {transferQueueStatusText(item)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
               </div>
             )}
 
@@ -705,6 +801,15 @@ function OwnerPropertiesPanel({
                 onChange={(e) => setPropertySearch(e.target.value)}
                 className="h-10 min-w-[200px] flex-1 rounded-xl border border-[#dfe8e4] bg-white px-3.5 text-[13px] text-[#183c2f] outline-none transition placeholder:text-[#aab4b0] focus:border-[#2e6f57] focus:ring-2 focus:ring-[#2e6f57]/10"
               />
+              {propertySearch && (
+                <button
+                  type="button"
+                  onClick={() => setPropertySearch("")}
+                  className="h-10 rounded-xl border border-[#dfe8e4] bg-white px-3 text-[12px] font-medium text-[#667c74] transition hover:bg-[#f5f7f6]"
+                >
+                  Clear Search
+                </button>
+              )}
               {candidateProperties.length > 0 && (
                 <div className="flex items-center gap-1.5">
                   <button
@@ -713,15 +818,11 @@ function OwnerPropertiesPanel({
                       const unownedIds = candidateProperties
                         .filter((p) => !ownedIdSet.has(p.id))
                         .map((p) => p.id);
-                      setSelectedPropertyIds(
-                        unownedIds.length > 0
-                          ? unownedIds
-                          : candidateProperties.map((p) => p.id)
-                      );
+                      setSelectedPropertyIds(unownedIds);
                     }}
                     className="h-10 rounded-xl border border-[#d9e7e1] bg-[#f4f9f7] px-3 text-[12px] font-medium text-[#2e6f57] transition hover:bg-[#e6f2ed]"
                   >
-                    Select All ({candidateProperties.filter((p) => !ownedIdSet.has(p.id)).length || candidateProperties.length})
+                    Select All ({candidateProperties.filter((p) => !ownedIdSet.has(p.id)).length})
                   </button>
                   {selectedPropertyIds.length > 0 && (
                     <button
@@ -757,8 +858,9 @@ function OwnerPropertiesPanel({
                           <input
                             type="checkbox"
                             checked={isChecked}
+                            disabled={isAlreadyOwned}
                             onChange={() => togglePropertySelection(prop.id)}
-                            className="size-4 rounded border-[#cbd7d2] text-[#2e6f57] accent-[#2e6f57]"
+                            className="size-4 rounded border-[#cbd7d2] text-[#2e6f57] accent-[#2e6f57] disabled:cursor-not-allowed"
                           />
                           <div className="min-w-0 flex-1">
                             <span className="block truncate font-medium text-[#183c2f]">
@@ -777,10 +879,9 @@ function OwnerPropertiesPanel({
                           ) : (
                             <button
                               type="button"
-                              disabled={isTransferring}
                               onClick={(e) => {
                                 e.preventDefault();
-                                handleTransferToOwner([prop.id]);
+                                requestPropertyTransfers([prop.id]);
                               }}
                               className="rounded-md border border-[#d9e7e1] bg-[#f4f9f7] px-2 py-0.5 text-[10px] font-semibold text-[#2e6f57] transition hover:bg-[#e6f2ed] disabled:opacity-50"
                             >
@@ -809,7 +910,7 @@ function OwnerPropertiesPanel({
           <div className="flex items-center gap-3">
             <button
               type="button"
-              disabled={assignMutation.isPending || isTransferring}
+              disabled={isTransferring}
               onClick={onClose}
               className="rounded-full px-4 py-2 text-[13px] font-medium text-[#667c74] transition hover:bg-[#f5f7f6]"
             >
@@ -818,18 +919,12 @@ function OwnerPropertiesPanel({
             <button
               type="button"
               disabled={
-                selectedPropertyIds.length === 0 ||
-                assignMutation.isPending ||
-                isTransferring
+                selectedPropertyIds.length === 0
               }
-              onClick={handleAssign}
+              onClick={() => requestPropertyTransfers(selectedPropertyIds)}
               className="inline-flex min-w-[140px] items-center justify-center rounded-full bg-[#2e6f57] px-5 py-2 text-[13px] font-medium text-white transition hover:bg-[#255f49] disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {assignMutation.isPending ? (
-                <span className="size-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
-              ) : (
-                "Assign Selected"
-              )}
+              Transfer Selected
             </button>
           </div>
         </div>
@@ -839,6 +934,26 @@ function OwnerPropertiesPanel({
         property={propertyToReplace}
         isOpen={!!propertyToReplace}
         onClose={() => setPropertyToReplace(null)}
+        currentOwnerId={owner.id}
+        currentOwnerName={owner.name}
+      />
+      <ConfirmModal
+        isOpen={transferConfirmIds !== null}
+        title="Transfer Property Ownership"
+        message={
+          transferConfirmIds
+            ? `Replace the current owner for ${transferConfirmIds.length} property${transferConfirmIds.length === 1 ? "" : "ies"} and assign ${transferConfirmIds.length === 1 ? "it" : "them"} to ${owner.name}?`
+            : ""
+        }
+        confirmText="Transfer"
+        cancelText="Cancel"
+        onCancel={() => setTransferConfirmIds(null)}
+        onConfirm={() => {
+          if (!transferConfirmIds) return;
+          const ids = transferConfirmIds;
+          setTransferConfirmIds(null);
+          queuePropertyTransfers(ids);
+        }}
       />
     </>
   );
